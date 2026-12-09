@@ -41,7 +41,7 @@ DESIGN.md is written and the Fable review is answered in its Review section (all
      - [ ] backlog: …    → record backlog
      - [ ] process: …    → retrospective (change the process, or drop it)
 -->
-- [ ] decision (if the owner takes it): harness code (supervising processes, parsing structured data, judging a result) lives in one Rust crate, tools/harness, that depends on nothing in the workspace and is built once by build.sh; glue that runs tools in a line stays shell
+- [ ] decision (if the owner takes it): harness code (supervising processes, parsing structured data, judging a result) lives in one Rust crate, tools/harness, that depends on nothing in the workspace, runs in a checkout as a dev tool through `cargo run -p` (env.sh's `harness`) and ships in bundles as a release binary build.sh builds; glue that runs tools in a line stays shell
 - [ ] decision: one shell for the scripts, bash with `set -euo pipefail`
 - [ ] backlog: the glue's gates: bash with pipefail everywhere, and check's mode gate over git's recorded mode (script 100755 with `#!`, library 100644 with `# shellcheck shell=bash`, prerequisites.tsv as data); 3b633af, L-MVCDRJGC2CP2SOMY
 - [ ] backlog (if taken): DESIGN.md's steps 1-3, each its own unit, after suite-lead-time's O1 and the pitch, doll-proportions and keys-stop merges; step 1 absorbs B-IDEIVQTQMJ7AFTIP, step 2 B-MAD5VM4UTP2MHXDP and B-AHDLGENGYCIIONZC; step 1's exit criterion is a measured cold and warm build of the crate against a stated ceiling
@@ -54,3 +54,4 @@ DESIGN.md is written and the Fable review is answered in its Review section (all
 - 2026-12-09 phase initialize → execute
 - 2026-12-09 DESIGN.md written: recommendation is the harness core to a Rust crate, glue stays shell, measurement law first
 - 2026-12-09 Fable review answered in DESIGN.md's Review; three steps, one build site with suite-lead-time's O1, libc for signals, bash with pipefail and a mode gate for the glue; three owner calls written
+- 2026-12-09 One build site aligned with suite-lead-time's amended O1 (256fb0c): the harness is dev through cargo run -p in a checkout, release from build.sh only for bundles

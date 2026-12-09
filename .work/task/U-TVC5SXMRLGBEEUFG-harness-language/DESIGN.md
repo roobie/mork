@@ -142,19 +142,30 @@ shell, under one shell and two gates, done first.**
 
 ### One build site
 
-There are two ways to run a Rust binary today, and both stay, each for its own kind:
+task/suite-lead-time's O1 (as amended by its review, 256fb0c) settles the two ways to run a Rust binary:
+tools use the dev profile through `cargo run -p`, as content.sh runs mork-content and O1 makes the
+mork-assets calls do, and shipped binaries are built by build.sh, the only release caller. Plain cargo does
+not stamp (D-SD7M4DRPYS7VCG7N). The harness is both, and takes each way where it applies:
 
-- A binary the bundle ships (mork-server, world-test, and now mork-harness) is built by build.sh and run by
-  its path from env.sh, because the bundle's target has no cargo.
-- A development tool that never ships (mork-content, mork-assets) is run by `cargo run --release -p`.
+- **In a checkout it is a tool: dev, through `cargo run -p mork-harness`.** The order forces this. build.sh
+  needs `stamp identity` and `stamp name` before its own cargo call (the build ID it compiles into the core
+  comes from the stamp), and test.sh unpacks assets and builds the Rust tests before build.sh runs, so
+  nothing the harness does in a checkout can come from a binary build.sh makes. Naming the build after
+  build.sh is not possible either: the name is an input of that build. env.sh gets one function, `harness`,
+  which every script calls; in a checkout it is `cargo run --quiet -p mork-harness --`. The crate depends on
+  nothing in the workspace, so its dev build reads no `MORK_BUILD_ID`, compiles none of mork-core, and costs
+  only itself and the lockfile's `libc` and `serde_json` in dev, which nextest's dev build already holds.
+- **In a bundle it is shipped: release, built by build.sh.** build.sh builds `mork-harness` in release only
+  when its caller asks for the bundle, as O1 makes world-test, through the same zig linker, so it keeps the
+  glibc floor and glibc-floor.sh checks it with the other binaries. bundle.sh ships it, and env.sh's
+  `harness` function runs that binary when there is no checkout (bundle-run.sh already points MORK_OUT at the
+  bundle's out/).
 
-Both build in task/suite-lead-time's one release environment (its O1: one env.sh function sets the zig
-linker and the CC and AR variables for every release cargo call), so they never rebuild each other. The
-harness is built once, by build.sh, first: `stamp identity` is what build.sh asks before it builds anything,
-and the harness depends on nothing that reads `MORK_BUILD_ID`, so building it before the ID is known
-changes nothing. Built through the zig linker, it keeps the glibc floor, and glibc-floor.sh checks it with the
-other binaries. `build.sh windows` builds the host's harness first too, so CI's windows job gains that
-build. O1 lands before step 1.
+So in a checkout there is one harness, the dev one, and one way to reach it, env.sh's `harness`; the release
+build exists only inside bundles. `build.sh windows` calls the stamp too, so CI's windows job gains the
+harness's dev build, a host build of one small crate. cargo's freshness check runs on every call, which costs
+a fraction of a second; a run that calls the stamp in a loop is a finding for step 1's measurement, not a
+reason for a second way. O1 lands before step 1.
 
 ### Migration
 
@@ -162,10 +173,10 @@ Each step replaces its layer and deletes the shell in the same merge. Every scri
 
 1. **The measurement law.** stamp.sh, stamp-test.sh, and budget.sh's whole law: budget_lock_held,
    budget_measured, budget_quiet and budget_powersave (each the one place for its rule), budget_wait_quiet,
-   budget_stamp_end, budget_judge, budget_void. test.sh keeps its step list and calls `mork-harness
-   wait-quiet` and `mork-harness judge` with the time it spent. stamp-test's 20 cases become unit tests, which
+   budget_stamp_end, budget_judge, budget_void. test.sh keeps its step list and calls `harness
+   wait-quiet` and `harness judge` with the time it spent (env.sh's function, One build site). stamp-test's 20 cases become unit tests, which
    gives back most of their 3 to 6 s. B-IDEIVQTQMJ7AFTIP's fix rides with it. Callers switch from `stamp.sh`
-   to `mork-harness stamp` by one edit each: build.sh, bundle.sh (ships the harness instead of stamp.sh),
+   to `harness stamp` by one edit each: build.sh, bundle.sh (ships the release harness instead of stamp.sh),
    deploy.sh, test.sh, frames.sh, ui-screen.sh, bench.sh, play.sh, world.sh, and the comments in env.sh and
    bundle-run.sh. The stamp keeps its line-per-part format, to change one thing at a time; JSON is a separate
    backlog item. What stays in budget.sh is the step runner (run_step, step, drawn_step, prepare,
@@ -208,9 +219,11 @@ those files too, so it starts once all three have merged; step 2 after step 1.
 
 About 1.6k lines of shell, of which 0.3k is stamp-test, become Rust; with the unit tests that replace
 end-to-end checks and the supervisor's own tests, 2.5 to 3.5k lines over three units. The crate's build is
-not measured. Step 1's exit criterion is a measured cold and warm build of the crate on the build host
-(rob1; measurement moves to britkab2.lan under task/reference-machine, builds stay on rob1), against a
-ceiling stated in that unit, cold and warm, and reported beside the suite's lead time. Builds stay outside
+not measured. Step 1's exit criterion is a measured cold and warm build of the crate as the checkout builds
+it, the dev profile through `cargo run -p` after O1, with the per-call cost of `harness` (cargo's
+freshness check) beside it, on rob1, the build host (measurement moves to britkab2.lan under
+task/reference-machine; builds stay on rob1), against a ceiling stated in that unit, cold and warm, and
+reported beside the suite's lead time. The release build for bundles is reported with it. Builds stay outside
 the suite's 120 s (D-SC4FSQVV67QKFLLA). No new toolchain on CI or for Windows.
 
 ### Records the lead edits, per step
@@ -264,8 +277,9 @@ with a stable path is the shape that fits.
 
 ## Risks & open questions
 
-- **Bootstrap.** Building the harness before the build ID is known is free only while the crate depends on
-  nothing that reads it; its Cargo.toml says so, and a workspace dependency added to it is a review finding.
+- **Bootstrap.** The checkout's harness runs before build.sh has built anything, in dev through `cargo run
+  -p`, so it must depend on nothing that reads the build ID it names; its Cargo.toml says so, and a
+  workspace dependency added to it is a review finding.
 - **Feature unification.** If the harness takes `libc` or `serde_json` with other features than the
   workspace's other users, cargo builds them twice; step 1 checks the build log.
 - **Windows.** The harness is Linux-only where it reads `/proc`, sysfs and `/proc/locks`, starts Xvfb or
@@ -300,13 +314,15 @@ The Fable review of the first draft (2026-12-09), each finding with its disposit
 - **M2, the glue's shell bugs: accepted, amended.** Evidence says glibc-floor.sh and env.sh's path half are
   glue. The pipeline rule is one shell, bash with pipefail, which setup and doctor already use, rather than a
   per-pipeline rule a reviewer would have to hold.
-- **M3, one build site: accepted.** build.sh builds the harness first through task/suite-lead-time's O1
-  environment; shipped binaries are built and run by path, development tools by `cargo run -p` in the same
-  environment, so each kind has one way (One build site).
+- **M3, one build site: accepted.** As settled by task/suite-lead-time's amended O1 (256fb0c): tools use the
+  dev profile through `cargo run -p`, and shipped binaries are built by build.sh, the only release caller. In
+  a checkout the harness is a tool, reached through env.sh's `harness` function, because build.sh and
+  test.sh's preparation need the stamp before build.sh builds anything; build.sh builds a release harness only
+  for the bundle (One build site). The first draft's shared release environment is gone with O1's.
 - **M4, records per step: accepted.** Listed per step; none superseded. Three named records are checked and
   stay (Records).
 - **M5, build time as a gate: accepted.** Step 1's exit criterion; O1 lands first, so the crate is measured
-  in the one release environment. suite-lead-time's R3 (third-party code not cached) does not touch the
+  as the checkout builds it, dev through `cargo run -p`, on rob1. suite-lead-time's R3 (third-party code not cached) does not touch the
   crate, whose only dependencies are Rust crates rust-cache already keeps.
 
 **Low**
@@ -337,8 +353,8 @@ britkab2.lan.
    - Only the gates plus B-MAD5VM4UTP2MHXDP, revisited at the milestone: cheapest, defers the call.
 2. **When to start?**
    - **Recommended: the gates now; step 1 right after task/pitch, task/doll-proportions and task/keys-stop
-     merge and suite-lead-time's O1 lands.** Step 1 edits their files, and its build is measured in O1's
-     environment; nothing else blocks it.
+     merge and suite-lead-time's O1 lands.** Step 1 edits their files, and its build is measured as O1
+     leaves the tools, dev through `cargo run -p`; nothing else blocks it.
    - After the milestone: no conflict with milestone work, and the harness keeps growing in shell meanwhile.
    - One step every three merges: paced with the overarching reviews, but stretches the time two layers live
      in two languages.
