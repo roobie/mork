@@ -57,5 +57,6 @@ pub fn config() -> MorkConfig {
         fog_end_m: 0.0,
         check_pixels: CHECK_PIXELS,
         check_light_exponent: 1.5,
+        trust_key: null(),
     }
 }
