@@ -60,7 +60,7 @@ use crate::actors::{self, Actors, ContentFailure, ContentSource, MorkContent};
 use crate::beams::MorkBeams;
 use crate::lights::MorkLightSlots;
 use crate::own::{Frame, Own};
-use crate::profile::{self, MorkProfileCause, ProfileSight, Profiles};
+use crate::profile::{self, MorkProfileCause, Profiles, ViewDistanceAndFog};
 use crate::remotes::Easing;
 use crate::settings::MorkText;
 use crate::sky::{Clock, MorkSky};
@@ -823,7 +823,7 @@ pub struct CoreApi {
     /// Where the player's profiles go, and how many are kept there.
     profiles: Profiles,
     /// What a profile says of the view distance the run had.
-    sight: ProfileSight,
+    view_distance_and_fog: ViewDistanceAndFog,
     /// The player's known servers, until shutdown releases them with the rest of the heap.
     pins: Option<Arc<Pins>>,
     /// The content cache, every content load's source, until shutdown releases it as it does the pins.
@@ -996,7 +996,7 @@ pub unsafe fn init(block: *mut u8, len: usize, config: &MorkConfig) -> Result<No
             timings,
             pump: config.pump,
             profiles: Profiles::new(&player_dir, config.profiling.profiles_kept),
-            sight: ProfileSight {
+            view_distance_and_fog: ViewDistanceAndFog {
                 view_distance_m: config.view_distance_m,
                 fog_start_m: config.fog_start_m,
                 fog_end_m: config.fog_end_m,
@@ -1900,7 +1900,8 @@ impl CoreApi {
     /// `gpu_trail` frames late.
     pub fn profile(&self, cause: MorkProfileCause, gpu: &str, gpu_trail: u32, taken: Duration) -> String {
         let content = self.actors.held().map(|(identity, _)| identity);
-        let maker = profile::Maker { cause, gpu, gpu_trail, content, sight: self.sight, taken };
+        let maker =
+            profile::Maker { cause, gpu, gpu_trail, content, view_distance_and_fog: self.view_distance_and_fog, taken };
         profile::text(&maker, self.timings, self.pool)
     }
 

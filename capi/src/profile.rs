@@ -56,7 +56,7 @@ impl MorkProfileCause {
 /// How far the run saw, as content states it in metres: the view distance and where the fog starts and
 /// ends, which tell a reader of a profile what its frames drew.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct ProfileSight {
+pub struct ViewDistanceAndFog {
     pub view_distance_m: MorkViewDistanceMetres,
     pub fog_start_m: f32,
     pub fog_end_m: f32,
@@ -72,7 +72,7 @@ pub struct Maker<'a> {
     pub gpu_trail: u32,
     /// The content held, `None` while none is.
     pub content: Option<MorkContentIdentity>,
-    pub sight: ProfileSight,
+    pub view_distance_and_fog: ViewDistanceAndFog,
     /// When it was taken, since the Unix epoch.
     pub taken: Duration,
 }
@@ -93,11 +93,11 @@ fn write_text(text: &mut String, maker: &Maker, timings: &Timings, pool: &Pool) 
         Some(content) => writeln!(text, "content {:016x} {:016x}", content.structural, content.full)?,
         None => writeln!(text, "content none")?,
     }
-    let ProfileSight {
+    let ViewDistanceAndFog {
         view_distance_m: MorkViewDistanceMetres { horizontal, vertical, coarse_beyond },
         fog_start_m,
         fog_end_m,
-    } = maker.sight;
+    } = maker.view_distance_and_fog;
     writeln!(text, "view-distance-m {horizontal} {vertical} coarse {} {}", coarse_beyond[0], coarse_beyond[1])?;
     writeln!(text, "fog-m {fog_start_m} {fog_end_m}")?;
     writeln!(text, "host {}", machine::host().unwrap_or_else(unknown))?;
@@ -216,7 +216,7 @@ mod tests {
             gpu: "a\nGPU",
             gpu_trail: 4,
             content: Some(MorkContentIdentity { structural: 1, full: 0xab }),
-            sight: ProfileSight {
+            view_distance_and_fog: ViewDistanceAndFog {
                 view_distance_m: MorkViewDistanceMetres { horizontal: 128, vertical: 48, coarse_beyond: [48, 96] },
                 fog_start_m: 80.0,
                 fog_end_m: 128.0,
