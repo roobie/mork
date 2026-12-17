@@ -40,7 +40,7 @@ use mork_core::protocol::{Decline, MorkDeclineDetail};
 use mork_core::replica::DrawnChecks;
 use mork_core::replica::{
     BadSamples, ChunkView, LightCheck, LitActor, MorkLightCheck, MorkLightFrame, MorkLightSample, MorkViewDistance,
-    MorkWorldStats, Replica, TooWide, WantError,
+    MorkViewDistanceMetres, MorkWorldStats, Replica, TooWide, WantError,
 };
 use mork_core::session::{
     ApiSide, BLOCK_ALIGNMENT, FACES, InitError, MorkSessionSpec, NO_PAGE, PAGE_COUNT_BITS, PAGE_QUADS, RUN_QUADS,
@@ -60,7 +60,7 @@ use crate::actors::{self, Actors, ContentFailure, ContentSource, MorkContent};
 use crate::beams::MorkBeams;
 use crate::lights::MorkLightSlots;
 use crate::own::{Frame, Own};
-use crate::profile::{self, MorkProfileCause, Profiles};
+use crate::profile::{self, MorkProfileCause, ProfileSight, Profiles};
 use crate::remotes::Easing;
 use crate::settings::MorkText;
 use crate::sky::{Clock, MorkSky};
@@ -136,6 +136,11 @@ pub struct MorkConfig {
     pub profiling: MorkProfiling,
     /// The most entries the content cache keeps; from `MorkSettings::content_cache_entries`.
     pub content_cache_entries: u32,
+    /// The view distance in metres, and where the fog starts and ends, which a profile says the run
+    /// had; from `MorkSettings::visit_view_distance_m` and `MorkViewSettings`.
+    pub view_distance_m: MorkViewDistanceMetres,
+    pub fog_start_m: f32,
+    pub fog_end_m: f32,
     /// The pixels of the render target a check run judges each frame of
     /// (`mork_core_check_light`), whose storage init lays in the process block; 0 for a client that
     /// runs no check.
@@ -817,6 +822,8 @@ pub struct CoreApi {
     pump: MorkPumpLimits,
     /// Where the player's profiles go, and how many are kept there.
     profiles: Profiles,
+    /// What a profile says of the view distance the run had.
+    sight: ProfileSight,
     /// The player's known servers, until shutdown releases them with the rest of the heap.
     pins: Option<Arc<Pins>>,
     /// The content cache, every content load's source, until shutdown releases it as it does the pins.
@@ -989,6 +996,11 @@ pub unsafe fn init(block: *mut u8, len: usize, config: &MorkConfig) -> Result<No
             timings,
             pump: config.pump,
             profiles: Profiles::new(&player_dir, config.profiling.profiles_kept),
+            sight: ProfileSight {
+                view_distance_m: config.view_distance_m,
+                fog_start_m: config.fog_start_m,
+                fog_end_m: config.fog_end_m,
+            },
             pins: Some(pins.clone()),
             cache: Some(cache.clone()),
             server: None,
@@ -1888,7 +1900,7 @@ impl CoreApi {
     /// `gpu_trail` frames late.
     pub fn profile(&self, cause: MorkProfileCause, gpu: &str, gpu_trail: u32, taken: Duration) -> String {
         let content = self.actors.held().map(|(identity, _)| identity);
-        let maker = profile::Maker { cause, gpu, gpu_trail, content, taken };
+        let maker = profile::Maker { cause, gpu, gpu_trail, content, sight: self.sight, taken };
         profile::text(&maker, self.timings, self.pool)
     }
 
@@ -2451,6 +2463,9 @@ mod tests {
             pump: client.pump,
             profiling: client.profiling,
             content_cache_entries: client.content_cache_entries,
+            view_distance_m: client.world.view_distance.in_metres(),
+            fog_start_m: 0.0,
+            fog_end_m: 0.0,
             check_pixels: 0,
             check_light_exponent: 0.0,
         };
@@ -2585,6 +2600,9 @@ mod tests {
                 pump: client.pump,
                 profiling: client.profiling,
                 content_cache_entries: client.content_cache_entries,
+                view_distance_m: client.world.view_distance.in_metres(),
+                fog_start_m: 0.0,
+                fog_end_m: 0.0,
                 check_pixels: 0,
                 check_light_exponent: 0.0,
             };
@@ -3470,6 +3488,9 @@ mod tests {
             pump: client.pump,
             profiling: client.profiling,
             content_cache_entries: client.content_cache_entries,
+            view_distance_m: client.world.view_distance.in_metres(),
+            fog_start_m: 0.0,
+            fog_end_m: 0.0,
             check_pixels: 0,
             check_light_exponent: 0.0,
         };
