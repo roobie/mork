@@ -1662,8 +1662,8 @@ mod tests {
                         let Ok(mut session) = pending.establish().await else { return };
                         session.receive_hello().await.expect("hello");
                         session.announce(&announcement).await.expect("ann");
-                        assert!(session.next_message().await.is_err(), "the client leaves");
-                        session.end(SessionEnd::Lost);
+                        assert!(matches!(session.next_message().await, Ok(Message::Bye)), "the client leaves");
+                        session.end(SessionEnd::Clean);
                     });
                 }
             });
